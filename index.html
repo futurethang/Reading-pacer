@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="ReadPace">
+    <meta name="theme-color" content="#1a1a2e">
+    <title>ReadPace</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icons/icon-192.svg">
+    <link rel="icon" type="image/svg+xml" href="icons/icon-192.svg">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app">
+        <!-- Header -->
+        <header class="header">
+            <h1>ReadPace</h1>
+            <button id="menuBtn" class="icon-btn" aria-label="Menu">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="3" y1="6" x2="21" y2="6"></line>
+                    <line x1="3" y1="12" x2="21" y2="12"></line>
+                    <line x1="3" y1="18" x2="21" y2="18"></line>
+                </svg>
+            </button>
+        </header>
+
+        <!-- Main Content -->
+        <main class="main">
+            <!-- Timer Display -->
+            <div class="timer-section">
+                <div class="timer" id="timer">00:00:00</div>
+                <div class="session-status" id="sessionStatus">Tap to start reading</div>
+            </div>
+
+            <!-- Page Counter - Main Tap Area -->
+            <button class="tap-area" id="tapArea" aria-label="Tap to mark page turn">
+                <div class="page-count" id="pageCount">0</div>
+                <div class="page-label">pages</div>
+                <div class="tap-hint" id="tapHint">tap on page turn</div>
+            </button>
+
+            <!-- Stats -->
+            <div class="stats">
+                <div class="stat">
+                    <div class="stat-value" id="avgPace">--:--</div>
+                    <div class="stat-label">avg per page</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-value" id="lastPace">--:--</div>
+                    <div class="stat-label">last page</div>
+                </div>
+            </div>
+
+            <!-- Time Estimate -->
+            <div class="estimate-section">
+                <label for="pagesInput">Time to read</label>
+                <div class="estimate-input-row">
+                    <input type="number" id="pagesInput" min="1" value="50" inputmode="numeric">
+                    <span>pages</span>
+                </div>
+                <div class="estimate-result" id="estimateResult">--</div>
+            </div>
+        </main>
+
+        <!-- Controls -->
+        <footer class="controls">
+            <button id="pauseBtn" class="control-btn" disabled>
+                <svg id="pauseIcon" viewBox="0 0 24 24" fill="currentColor">
+                    <rect x="6" y="4" width="4" height="16"></rect>
+                    <rect x="14" y="4" width="4" height="16"></rect>
+                </svg>
+                <svg id="playIcon" viewBox="0 0 24 24" fill="currentColor" style="display:none;">
+                    <polygon points="5,3 19,12 5,21"></polygon>
+                </svg>
+                <span id="pauseLabel">Pause</span>
+            </button>
+            <button id="wakeLockBtn" class="control-btn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="5"></circle>
+                    <line x1="12" y1="1" x2="12" y2="3"></line>
+                    <line x1="12" y1="21" x2="12" y2="23"></line>
+                    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                    <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                    <line x1="1" y1="12" x2="3" y2="12"></line>
+                    <line x1="21" y1="12" x2="23" y2="12"></line>
+                    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                    <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                </svg>
+                <span id="wakeLockLabel">Keep Awake</span>
+            </button>
+            <button id="resetBtn" class="control-btn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="1 4 1 10 7 10"></polyline>
+                    <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+                </svg>
+                <span>Reset</span>
+            </button>
+        </footer>
+
+        <!-- Side Menu -->
+        <div class="menu-overlay" id="menuOverlay"></div>
+        <nav class="side-menu" id="sideMenu">
+            <div class="menu-header">
+                <h2>Sessions</h2>
+                <button id="closeMenuBtn" class="icon-btn" aria-label="Close menu">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+            <div class="menu-content">
+                <button id="saveSessionBtn" class="menu-btn">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+                        <polyline points="17 21 17 13 7 13 7 21"></polyline>
+                        <polyline points="7 3 7 8 15 8"></polyline>
+                    </svg>
+                    Save Current Session
+                </button>
+                <button id="exportBtn" class="menu-btn">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="7 10 12 15 17 10"></polyline>
+                        <line x1="12" y1="15" x2="12" y2="3"></line>
+                    </svg>
+                    Export Data
+                </button>
+                <div class="saved-sessions" id="savedSessions">
+                    <h3>Saved Sessions</h3>
+                    <div class="sessions-list" id="sessionsList">
+                        <p class="no-sessions">No saved sessions</p>
+                    </div>
+                </div>
+            </div>
+        </nav>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

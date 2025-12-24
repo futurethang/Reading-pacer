@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192">
+  <rect width="192" height="192" fill="#1a1a2e" rx="32"/>
+  <g transform="translate(96, 96)">
+    <!-- Book icon -->
+    <path d="M-40 -30 L-40 40 Q0 30 40 40 L40 -30 Q0 -20 -40 -30" fill="none" stroke="#e94560" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="0" y1="-25" x2="0" y2="35" stroke="#e94560" stroke-width="4"/>
+    <!-- Page lines -->
+    <line x1="-30" y1="-15" x2="-8" y2="-12" stroke="#eaeaea" stroke-width="3" stroke-linecap="round"/>
+    <line x1="-30" y1="0" x2="-8" y2="3" stroke="#eaeaea" stroke-width="3" stroke-linecap="round"/>
+    <line x1="-30" y1="15" x2="-8" y2="18" stroke="#eaeaea" stroke-width="3" stroke-linecap="round"/>
+    <line x1="8" y1="-12" x2="30" y2="-15" stroke="#eaeaea" stroke-width="3" stroke-linecap="round"/>
+    <line x1="8" y1="3" x2="30" y2="0" stroke="#eaeaea" stroke-width="3" stroke-linecap="round"/>
+    <line x1="8" y1="18" x2="30" y2="15" stroke="#eaeaea" stroke-width="3" stroke-linecap="round"/>
+  </g>
+</svg>
