@@ -1,15 +1,168 @@
 // ReadPace - Reading Pace Tracker PWA
+// Core timing logic is separated for testability
+
 (function() {
     'use strict';
 
+    // ============================================================
+    // CORE TIMING LOGIC (testable, no DOM dependencies)
+    // ============================================================
+
+    function createTimer() {
+        return {
+            isRunning: false,
+            isPaused: false,
+            startTime: null,
+            pausedTime: 0,
+            pageCount: 0,
+            // Store elapsed reading time at each page turn (not absolute timestamps)
+            pageElapsedTimes: []
+        };
+    }
+
+    function getElapsedTime(timer, now = Date.now()) {
+        // Not started yet
+        if (!timer.isRunning) return 0;
+        // Paused - return accumulated time
+        if (timer.isPaused) return timer.pausedTime;
+        // Running - calculate current elapsed
+        if (timer.startTime === null) return timer.pausedTime;
+        return now - timer.startTime + timer.pausedTime;
+    }
+
+    function startTimer(timer, now = Date.now()) {
+        timer.isRunning = true;
+        timer.isPaused = false;
+        timer.startTime = now;
+        timer.pausedTime = 0;
+        timer.pageCount = 0;
+        timer.pageElapsedTimes = [0]; // Start at elapsed time 0
+        return timer;
+    }
+
+    function pauseTimer(timer, now = Date.now()) {
+        if (!timer.isRunning || timer.isPaused) return timer;
+
+        // Calculate and store elapsed time BEFORE changing state
+        timer.pausedTime = now - timer.startTime + timer.pausedTime;
+        timer.startTime = null;
+        timer.isPaused = true;
+        return timer;
+    }
+
+    function resumeTimer(timer, now = Date.now()) {
+        if (!timer.isRunning || !timer.isPaused) return timer;
+
+        timer.startTime = now;
+        timer.isPaused = false;
+        return timer;
+    }
+
+    function recordPageTurn(timer, now = Date.now()) {
+        if (!timer.isRunning || timer.isPaused) return timer;
+
+        timer.pageCount++;
+        // Store the elapsed reading time at this page turn
+        const elapsed = getElapsedTime(timer, now);
+        timer.pageElapsedTimes.push(elapsed);
+        return timer;
+    }
+
+    function resetTimer(timer) {
+        timer.isRunning = false;
+        timer.isPaused = false;
+        timer.startTime = null;
+        timer.pausedTime = 0;
+        timer.pageCount = 0;
+        timer.pageElapsedTimes = [];
+        return timer;
+    }
+
+    function getAveragePace(timer, now = Date.now()) {
+        if (timer.pageCount === 0) return null;
+        return getElapsedTime(timer, now) / timer.pageCount;
+    }
+
+    function getLastPace(timer) {
+        if (timer.pageElapsedTimes.length < 2) return null;
+        const len = timer.pageElapsedTimes.length;
+        // Difference between elapsed times = actual reading time for that page
+        return timer.pageElapsedTimes[len - 1] - timer.pageElapsedTimes[len - 2];
+    }
+
+    // ============================================================
+    // FORMATTING UTILITIES (testable, no DOM dependencies)
+    // ============================================================
+
+    function formatTime(ms) {
+        const totalSeconds = Math.floor(ms / 1000);
+        const hours = Math.floor(totalSeconds / 3600);
+        const minutes = Math.floor((totalSeconds % 3600) / 60);
+        const seconds = totalSeconds % 60;
+        return [
+            hours.toString().padStart(2, '0'),
+            minutes.toString().padStart(2, '0'),
+            seconds.toString().padStart(2, '0')
+        ].join(':');
+    }
+
+    function formatPace(ms) {
+        const totalSeconds = Math.floor(ms / 1000);
+        if (totalSeconds < 60) {
+            return `0:${totalSeconds.toString().padStart(2, '0')}`;
+        }
+        const minutes = Math.floor(totalSeconds / 60);
+        const seconds = totalSeconds % 60;
+        if (minutes < 60) {
+            return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+        }
+        const hours = Math.floor(minutes / 60);
+        const mins = minutes % 60;
+        return `${hours}:${mins.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+    }
+
+    function formatEstimate(ms) {
+        const totalMinutes = Math.round(ms / 60000);
+        if (totalMinutes < 60) {
+            return `~${totalMinutes} min`;
+        }
+        const hours = Math.floor(totalMinutes / 60);
+        const minutes = totalMinutes % 60;
+        if (minutes === 0) {
+            return `~${hours} hr`;
+        }
+        return `~${hours} hr ${minutes} min`;
+    }
+
+    // ============================================================
+    // EXPORT FOR TESTING (if in Node.js/test environment)
+    // ============================================================
+
+    if (typeof module !== 'undefined' && module.exports) {
+        module.exports = {
+            createTimer,
+            getElapsedTime,
+            startTimer,
+            pauseTimer,
+            resumeTimer,
+            recordPageTurn,
+            resetTimer,
+            getAveragePace,
+            getLastPace,
+            formatTime,
+            formatPace,
+            formatEstimate
+        };
+        return; // Don't run DOM code in test environment
+    }
+
+    // ============================================================
+    // DOM / UI CODE (browser only)
+    // ============================================================
+
     // State
     const state = {
-        isRunning: false,
-        isPaused: false,
-        startTime: null,
-        pausedTime: 0,
-        pageCount: 0,
-        pageTimes: [], // Array of timestamps for each page turn
+        timer: createTimer(),
         wakeLock: null,
         timerInterval: null
     };
@@ -41,78 +194,15 @@
         sessionsList: document.getElementById('sessionsList')
     };
 
-    // Format time as HH:MM:SS
-    function formatTime(ms) {
-        const totalSeconds = Math.floor(ms / 1000);
-        const hours = Math.floor(totalSeconds / 3600);
-        const minutes = Math.floor((totalSeconds % 3600) / 60);
-        const seconds = totalSeconds % 60;
-        return [
-            hours.toString().padStart(2, '0'),
-            minutes.toString().padStart(2, '0'),
-            seconds.toString().padStart(2, '0')
-        ].join(':');
-    }
-
-    // Format time as M:SS or H:MM:SS for shorter display
-    function formatPace(ms) {
-        const totalSeconds = Math.floor(ms / 1000);
-        if (totalSeconds < 60) {
-            return `0:${totalSeconds.toString().padStart(2, '0')}`;
-        }
-        const minutes = Math.floor(totalSeconds / 60);
-        const seconds = totalSeconds % 60;
-        if (minutes < 60) {
-            return `${minutes}:${seconds.toString().padStart(2, '0')}`;
-        }
-        const hours = Math.floor(minutes / 60);
-        const mins = minutes % 60;
-        return `${hours}:${mins.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-    }
-
-    // Format time as human readable for estimates
-    function formatEstimate(ms) {
-        const totalMinutes = Math.round(ms / 60000);
-        if (totalMinutes < 60) {
-            return `~${totalMinutes} min`;
-        }
-        const hours = Math.floor(totalMinutes / 60);
-        const minutes = totalMinutes % 60;
-        if (minutes === 0) {
-            return `~${hours} hr`;
-        }
-        return `~${hours} hr ${minutes} min`;
-    }
-
-    // Get current elapsed time
-    function getElapsedTime() {
-        if (!state.startTime) return 0;
-        if (state.isPaused) return state.pausedTime;
-        return Date.now() - state.startTime + state.pausedTime;
-    }
-
     // Update timer display
-    function updateTimer() {
-        elements.timer.textContent = formatTime(getElapsedTime());
-    }
-
-    // Calculate average pace per page
-    function getAveragePace() {
-        if (state.pageCount === 0) return null;
-        return getElapsedTime() / state.pageCount;
-    }
-
-    // Get last page pace
-    function getLastPace() {
-        if (state.pageTimes.length < 2) return null;
-        const len = state.pageTimes.length;
-        return state.pageTimes[len - 1] - state.pageTimes[len - 2];
+    function updateTimerDisplay() {
+        elements.timer.textContent = formatTime(getElapsedTime(state.timer));
     }
 
     // Update stats display
     function updateStats() {
-        const avgPace = getAveragePace();
-        const lastPace = getLastPace();
+        const avgPace = getAveragePace(state.timer);
+        const lastPace = getLastPace(state.timer);
 
         elements.avgPace.textContent = avgPace ? formatPace(avgPace) : '--:--';
         elements.lastPace.textContent = lastPace ? formatPace(lastPace) : '--:--';
@@ -123,7 +213,7 @@
     // Update estimate
     function updateEstimate() {
         const pages = parseInt(elements.pagesInput.value) || 0;
-        const avgPace = getAveragePace();
+        const avgPace = getAveragePace(state.timer);
 
         if (!avgPace || pages <= 0) {
             elements.estimateResult.textContent = '--';
@@ -134,35 +224,36 @@
         elements.estimateResult.textContent = formatEstimate(estimatedMs);
     }
 
+    // Update full display
+    function updateDisplay() {
+        elements.pageCount.textContent = state.timer.pageCount;
+        updateTimerDisplay();
+        updateStats();
+    }
+
     // Start session
-    function startSession() {
-        state.isRunning = true;
-        state.isPaused = false;
-        state.startTime = Date.now();
-        state.pausedTime = 0;
-        state.pageCount = 0;
-        state.pageTimes = [Date.now()];
+    function handleStart() {
+        startTimer(state.timer);
 
         elements.pauseBtn.disabled = false;
         elements.sessionStatus.textContent = 'Reading...';
         elements.sessionStatus.className = 'session-status active';
         elements.tapHint.classList.add('hidden');
 
-        state.timerInterval = setInterval(updateTimer, 1000);
+        state.timerInterval = setInterval(updateTimerDisplay, 1000);
         updateDisplay();
     }
 
     // Handle tap
     function handleTap() {
-        if (!state.isRunning) {
-            startSession();
+        if (!state.timer.isRunning) {
+            handleStart();
             return;
         }
 
-        if (state.isPaused) return;
+        if (state.timer.isPaused) return;
 
-        state.pageCount++;
-        state.pageTimes.push(Date.now());
+        recordPageTurn(state.timer);
 
         // Visual feedback
         elements.tapArea.classList.add('pulse');
@@ -176,22 +267,23 @@
         updateDisplay();
     }
 
-    // Update display
-    function updateDisplay() {
-        elements.pageCount.textContent = state.pageCount;
-        updateTimer();
-        updateStats();
-    }
-
     // Toggle pause
     function togglePause() {
-        if (!state.isRunning) return;
+        if (!state.timer.isRunning) return;
 
-        state.isPaused = !state.isPaused;
+        if (state.timer.isPaused) {
+            // Resume
+            resumeTimer(state.timer);
+            state.timerInterval = setInterval(updateTimerDisplay, 1000);
 
-        if (state.isPaused) {
-            state.pausedTime = getElapsedTime();
-            state.startTime = null;
+            elements.pauseIcon.style.display = 'block';
+            elements.playIcon.style.display = 'none';
+            elements.pauseLabel.textContent = 'Pause';
+            elements.sessionStatus.textContent = 'Reading...';
+            elements.sessionStatus.className = 'session-status active';
+        } else {
+            // Pause
+            pauseTimer(state.timer);
             clearInterval(state.timerInterval);
 
             elements.pauseIcon.style.display = 'none';
@@ -199,34 +291,21 @@
             elements.pauseLabel.textContent = 'Resume';
             elements.sessionStatus.textContent = 'Paused';
             elements.sessionStatus.className = 'session-status paused';
-        } else {
-            state.startTime = Date.now();
-            state.timerInterval = setInterval(updateTimer, 1000);
-
-            elements.pauseIcon.style.display = 'block';
-            elements.playIcon.style.display = 'none';
-            elements.pauseLabel.textContent = 'Pause';
-            elements.sessionStatus.textContent = 'Reading...';
-            elements.sessionStatus.className = 'session-status active';
         }
+
+        updateDisplay();
     }
 
     // Reset session
-    function resetSession() {
-        if (state.isRunning && state.pageCount > 0) {
+    function handleReset() {
+        if (state.timer.isRunning && state.timer.pageCount > 0) {
             if (!confirm('Reset current session? This cannot be undone.')) {
                 return;
             }
         }
 
         clearInterval(state.timerInterval);
-
-        state.isRunning = false;
-        state.isPaused = false;
-        state.startTime = null;
-        state.pausedTime = 0;
-        state.pageCount = 0;
-        state.pageTimes = [];
+        resetTimer(state.timer);
 
         elements.pageCount.textContent = '0';
         elements.timer.textContent = '00:00:00';
@@ -302,7 +381,7 @@
 
     // Save session
     function saveSession() {
-        if (state.pageCount === 0) {
+        if (state.timer.pageCount === 0) {
             alert('No pages to save. Start reading first!');
             return;
         }
@@ -311,10 +390,10 @@
         const session = {
             id: Date.now(),
             date: new Date().toISOString(),
-            pageCount: state.pageCount,
-            totalTime: getElapsedTime(),
-            avgPace: getAveragePace(),
-            pageTimes: state.pageTimes
+            pageCount: state.timer.pageCount,
+            totalTime: getElapsedTime(state.timer),
+            avgPace: getAveragePace(state.timer),
+            pageElapsedTimes: state.timer.pageElapsedTimes
         };
 
         sessions.unshift(session);
@@ -376,18 +455,18 @@
     function exportData() {
         const sessions = JSON.parse(localStorage.getItem('readpace_sessions') || '[]');
 
-        if (sessions.length === 0 && state.pageCount === 0) {
+        if (sessions.length === 0 && state.timer.pageCount === 0) {
             alert('No data to export');
             return;
         }
 
         // Include current session if active
-        const exportData = {
+        const data = {
             exportDate: new Date().toISOString(),
-            currentSession: state.pageCount > 0 ? {
-                pageCount: state.pageCount,
-                totalTime: getElapsedTime(),
-                avgPace: getAveragePace()
+            currentSession: state.timer.pageCount > 0 ? {
+                pageCount: state.timer.pageCount,
+                totalTime: getElapsedTime(state.timer),
+                avgPace: getAveragePace(state.timer)
             } : null,
             savedSessions: sessions.map(s => ({
                 date: s.date,
@@ -399,7 +478,7 @@
             }))
         };
 
-        const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -414,7 +493,7 @@
     elements.tapArea.addEventListener('click', handleTap);
     elements.pauseBtn.addEventListener('click', togglePause);
     elements.wakeLockBtn.addEventListener('click', toggleWakeLock);
-    elements.resetBtn.addEventListener('click', resetSession);
+    elements.resetBtn.addEventListener('click', handleReset);
     elements.menuBtn.addEventListener('click', openMenu);
     elements.closeMenuBtn.addEventListener('click', closeMenu);
     elements.menuOverlay.addEventListener('click', closeMenu);
@@ -447,11 +526,11 @@
                 handleTap();
                 break;
             case 'KeyP':
-                if (state.isRunning) togglePause();
+                if (state.timer.isRunning) togglePause();
                 break;
             case 'KeyR':
                 if (e.metaKey || e.ctrlKey) return; // Don't override browser refresh
-                resetSession();
+                handleReset();
                 break;
         }
     });
